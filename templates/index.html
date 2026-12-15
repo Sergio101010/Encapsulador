@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Simulador de encapsulación OSI y TCP/IP</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/estilos.css') }}">
+  <script type="module" src="{{ url_for('static', filename='js/main.js') }}"></script>
+</head>
+<body>
+  <a class="saltar" href="#pestanas">Saltar a las vistas</a>
+
+  <header class="cabecera">
+    <h1>Simulador de encapsulación OSI y TCP/IP</h1>
+    <p>Escribe un mensaje y mira cómo baja por las capas del emisor, viaja como bits y sube por las capas del receptor. Cada capa agrega su encabezado al bajar y lo verifica y lo quita al subir.</p>
+  </header>
+
+  <noscript><p class="alerta">Este simulador necesita JavaScript para funcionar.</p></noscript>
+  <div id="alerta" class="alerta" role="alert" hidden></div>
+
+  <div class="rejilla-app">
+    <!-- ============================ Configuración ============================ -->
+    <aside class="lateral">
+      <details class="panel configuracion" open>
+        <summary><h2>Configuración</h2></summary>
+        <form id="formulario" novalidate>
+          <div class="campo">
+            <label for="protocolo">Protocolo de aplicación</label>
+            <select id="protocolo">
+              <option value="HTTP">HTTP (sobre TCP)</option>
+              <option value="DNS">DNS (sobre UDP)</option>
+            </select>
+            <p class="ayuda">Viaja sobre <strong id="transporte-protocolo">TCP</strong>.</p>
+          </div>
+
+          <div class="campo">
+            <label for="mensaje" id="etiqueta-mensaje">Cuerpo del mensaje</label>
+            <textarea id="mensaje" rows="3" aria-describedby="ayuda-mensaje error-mensaje" spellcheck="false"></textarea>
+            <p id="ayuda-mensaje" class="ayuda"></p>
+            <p id="error-mensaje" class="error" aria-live="polite" hidden></p>
+          </div>
+
+          <fieldset>
+            <legend>Emisor</legend>
+            <div class="campo">
+              <label for="ip-origen">Dirección IP</label>
+              <input id="ip-origen" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" aria-describedby="error-ip-origen">
+              <p id="error-ip-origen" class="error" aria-live="polite" hidden></p>
+            </div>
+            <div class="campo">
+              <label for="mac-origen">Dirección MAC</label>
+              <input id="mac-origen" type="text" autocomplete="off" spellcheck="false" aria-describedby="error-mac-origen">
+              <p id="error-mac-origen" class="error" aria-live="polite" hidden></p>
+            </div>
+            <div class="campo">
+              <label for="puerto-origen">Puerto de origen</label>
+              <input id="puerto-origen" type="text" inputmode="numeric" autocomplete="off" aria-describedby="error-puerto-origen">
+              <p id="error-puerto-origen" class="error" aria-live="polite" hidden></p>
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <legend>Receptor</legend>
+            <div class="campo">
+              <label for="ip-destino">Dirección IP</label>
+              <input id="ip-destino" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" aria-describedby="error-ip-destino">
+              <p id="error-ip-destino" class="error" aria-live="polite" hidden></p>
+            </div>
+            <div class="campo">
+              <label for="mac-destino">Dirección MAC</label>
+              <input id="mac-destino" type="text" autocomplete="off" spellcheck="false" aria-describedby="error-mac-destino">
+              <p id="error-mac-destino" class="error" aria-live="polite" hidden></p>
+            </div>
+            <div class="campo">
+              <label for="puerto-destino">Puerto de destino</label>
+              <input id="puerto-destino" type="text" inputmode="numeric" autocomplete="off" aria-describedby="error-puerto-destino">
+              <p id="error-puerto-destino" class="error" aria-live="polite" hidden></p>
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <legend>Red</legend>
+            <div class="par">
+              <div class="campo">
+                <label for="mtu">MTU (bytes)</label>
+                <input id="mtu" type="text" inputmode="numeric" autocomplete="off" aria-describedby="error-mtu">
+                <p id="error-mtu" class="error" aria-live="polite" hidden></p>
+              </div>
+              <div class="campo">
+                <label for="ttl">TTL</label>
+                <input id="ttl" type="text" inputmode="numeric" autocomplete="off" aria-describedby="error-ttl">
+                <p id="error-ttl" class="error" aria-live="polite" hidden></p>
+              </div>
+            </div>
+          </fieldset>
+
+          <details class="avanzado">
+            <summary>Receptor real, para probar descartes</summary>
+            <p class="ayuda">Si estos campos quedan vacíos, el receptor es el mismo al que apunta el emisor. Si pones otra IP o MAC, el receptor descartará la trama porque no es para él.</p>
+            <div class="campo">
+              <label for="ip-receptor">IP del receptor real</label>
+              <input id="ip-receptor" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" aria-describedby="error-ip-receptor">
+              <p id="error-ip-receptor" class="error" aria-live="polite" hidden></p>
+            </div>
+            <div class="campo">
+              <label for="mac-receptor">MAC del receptor real</label>
+              <input id="mac-receptor" type="text" autocomplete="off" spellcheck="false" aria-describedby="error-mac-receptor">
+              <p id="error-mac-receptor" class="error" aria-live="polite" hidden></p>
+            </div>
+          </details>
+
+          <button id="btn-restablecer" type="button" class="secundario">Restablecer valores</button>
+        </form>
+      </details>
+    </aside>
+
+    <main class="principal">
+      <!-- ============================ Controles y barra del PDU ============================ -->
+      <section id="mesa" class="mesa" aria-label="Controles y barra del PDU" data-estado="inactivo">
+        <div class="botones">
+          <button id="btn-enviar" type="button" class="primario">Enviar</button>
+          <button id="btn-anterior" type="button" disabled>Paso anterior</button>
+          <button id="btn-siguiente" type="button">Paso siguiente</button>
+          <button id="btn-pausa" type="button" disabled>Pausar</button>
+          <button id="btn-reiniciar" type="button" disabled>Reiniciar</button>
+          <label class="velocidad">Velocidad
+            <select id="velocidad">
+              <option value="0.5">0,5×</option>
+              <option value="1" selected>1×</option>
+              <option value="2">2×</option>
+              <option value="4">4×</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="barra-zona">
+          <p id="pdu-resumen" class="pdu-resumen" aria-live="off">Todavía no hay datos. Pulsa Enviar.</p>
+          <div id="barra-pdu" class="barra-pdu" role="img" aria-label="Barra del PDU vacía"></div>
+          <ul id="leyenda-pdu" class="leyenda-pdu"></ul>
+        </div>
+
+        <p id="estado-lectura" class="lectura" aria-live="off"></p>
+      </section>
+
+      <section class="panel opciones" aria-labelledby="titulo-opciones">
+        <h2 id="titulo-opciones">Ruido y exportación</h2>
+        <div class="extras">
+          <div class="corrupcion">
+            <label class="interruptor">
+              <input id="corromper" type="checkbox">
+              <span>Corromper un bit en el medio</span>
+            </label>
+            <div id="opciones-bit" class="opciones-bit" hidden>
+              <label class="radio"><input type="radio" name="modo-bit" value="aleatorio" checked> Bit aleatorio</label>
+              <label class="radio"><input type="radio" name="modo-bit" value="posicion"> Elegir posición</label>
+              <input id="bit-posicion" type="number" min="0" step="1" value="0" disabled aria-label="Posición del bit a corromper" aria-describedby="ayuda-bit error-bit-posicion">
+              <p id="ayuda-bit" class="ayuda"></p>
+              <p id="error-bit-posicion" class="error" aria-live="polite" hidden></p>
+            </div>
+          </div>
+          <div class="exportar">
+            <button id="btn-json" type="button" class="secundario" disabled>Exportar JSON</button>
+            <button id="btn-txt" type="button" class="secundario" disabled>Exportar texto</button>
+          </div>
+        </div>
+        <p class="atajos">Atajos: barra espaciadora pausa o reanuda, y las flechas izquierda y derecha cambian de paso.</p>
+      </section>
+
+      <!-- ============================ Vistas: Simulador | Modo Wireshark ============================ -->
+      <div id="pestanas" class="pestanas" role="tablist" aria-label="Vista" tabindex="-1">
+        <button id="pestana-simulador" class="pestana" type="button" role="tab" aria-selected="true" aria-controls="vista-simulador">Simulador</button>
+        <button id="pestana-wireshark" class="pestana" type="button" role="tab" aria-selected="false" aria-controls="vista-wireshark" tabindex="-1">Modo Wireshark</button>
+      </div>
+
+      <div id="vista-simulador" class="vista" role="tabpanel" aria-labelledby="pestana-simulador">
+      <!-- ============================ Escenario ============================ -->
+      <section id="escenario" class="escenario" aria-labelledby="titulo-escenario">
+        <h2 id="titulo-escenario" class="visible-solo-lectores">Escenario</h2>
+        <div class="lado lado-emisor">
+          <h3>Emisor</h3>
+          <ol id="pila-emisor" class="pila"></ol>
+        </div>
+        <div id="medio" class="lado medio" data-estado="inactivo">
+          <h3>Medio físico</h3>
+          <div class="cable" aria-hidden="true"></div>
+          <div id="bits" class="bits" aria-hidden="true"></div>
+          <p id="medio-texto" class="medio-texto"></p>
+        </div>
+        <div class="lado lado-receptor">
+          <h3>Receptor</h3>
+          <ol id="pila-receptor" class="pila"></ol>
+        </div>
+      </section>
+
+      <!-- ============================ Resultado ============================ -->
+      <section id="resultado" class="resultado" data-estado="espera" aria-live="polite" aria-label="Resultado"></section>
+
+      <!-- ============================ Detalle y registro ============================ -->
+      <div class="detalle-registro">
+        <section class="panel" aria-labelledby="titulo-detalle">
+          <h2 id="titulo-detalle">Detalle de la capa</h2>
+          <div id="detalle" class="detalle"></div>
+        </section>
+        <section class="panel" aria-labelledby="titulo-registro">
+          <h2 id="titulo-registro">Registro de eventos</h2>
+          <div id="contenedor-registro" class="contenedor-registro" role="log" aria-live="polite" aria-labelledby="titulo-registro" tabindex="0">
+            <ol id="registro" class="registro"></ol>
+          </div>
+        </section>
+      </div>
+      </div>
+
+      <!-- ============================ Modo Wireshark ============================ -->
+      <section id="vista-wireshark" class="vista" role="tabpanel" aria-labelledby="pestana-wireshark" hidden>
+        <div class="panel ws-intro">
+          <h2>Modo Wireshark</h2>
+          <p>Así vería Wireshark la trama que acaba de viajar: la lista de paquetes, el detalle de cada protocolo y los bytes. Los nombres de los campos están en inglés, como en Wireshark, para que puedas comparar con la herramienta real.</p>
+          <div class="ws-herramientas">
+            <label class="interruptor">
+              <input id="ws-fcs" type="checkbox">
+              <span>Incluir FCS en la captura</span>
+            </label>
+            <button id="ws-pcap" type="button" class="secundario" disabled>Descargar .pcap</button>
+            <button id="ws-expandir" type="button" class="secundario" disabled>Expandir todo</button>
+            <button id="ws-contraer" type="button" class="secundario" disabled>Contraer todo</button>
+          </div>
+          <p id="ws-error" class="error" role="alert" hidden></p>
+        </div>
+
+        <p id="ws-vacio" class="vacio ws-vacio">Todavía no hay captura. Envía un mensaje en la vista Simulador y llega hasta el receptor.</p>
+
+        <div id="ws-captura" class="ws-captura" hidden>
+          <div id="ws-avisos" class="ws-avisos" aria-live="polite"></div>
+
+          <section class="panel ws-panel" aria-labelledby="ws-titulo-lista">
+            <h3 id="ws-titulo-lista">Lista de paquetes</h3>
+            <div class="ws-lista-envoltorio">
+              <table id="ws-lista" class="ws-lista" role="grid" aria-labelledby="ws-titulo-lista">
+                <thead>
+                  <tr>
+                    <th scope="col">No.</th><th scope="col">Time</th><th scope="col">Source</th><th scope="col">Destination</th>
+                    <th scope="col">Protocol</th><th scope="col">Length</th><th scope="col">Info</th>
+                  </tr>
+                </thead>
+                <tbody id="ws-lista-cuerpo"></tbody>
+              </table>
+            </div>
+            <details class="ws-por-que-envoltorio">
+              <summary id="ws-por-que-titulo">¿Por qué la longitud no es la de la trama del simulador?</summary>
+              <p id="ws-por-que" class="ws-por-que"></p>
+            </details>
+          </section>
+
+          <section class="panel ws-panel" aria-labelledby="ws-titulo-arbol">
+            <h3 id="ws-titulo-arbol">Detalle del paquete</h3>
+            <ul id="ws-arbol" class="ws-arbol" role="tree" aria-labelledby="ws-titulo-arbol"></ul>
+            <div id="ws-estado" class="ws-estado" aria-live="off"></div>
+          </section>
+
+          <section class="panel ws-panel" aria-labelledby="ws-titulo-bytes">
+            <h3 id="ws-titulo-bytes">Bytes del paquete</h3>
+            <p class="ayuda">Haz clic en un byte para ver a qué campo pertenece. Con el teclado, enfoca el volcado y usa las flechas.</p>
+            <div id="ws-hex" class="ws-hex" role="group" tabindex="0" aria-label="Volcado hexadecimal del paquete. Las flechas mueven el cursor byte a byte."></div>
+            <p id="ws-anuncio" class="visible-solo-lectores" role="status"></p>
+          </section>
+
+          <details class="panel ws-ayuda">
+            <summary>Diferencias con Wireshark real y cómo comparar</summary>
+            <ul>
+              <li>Wireshark suele mostrar los números de secuencia y de ACK de TCP <strong>relativos</strong> (por ejemplo Seq=1). Aquí se muestran los valores crudos que viajan en la trama.</li>
+              <li>Wireshark real puede mostrar el checksum de TCP y UDP como <code>[unverified]</code> según sus preferencias; este simulador siempre lo verifica.</li>
+              <li>Una tarjeta de red descarta las tramas con FCS inválido, así que en una captura real nunca verías una trama dañada en el cable como las que este simulador permite estudiar.</li>
+              <li>La hora de las tramas es didáctica: 0,0001 s entre una y otra. El archivo <code>.pcap</code> guarda la hora real de la descarga.</li>
+            </ul>
+            <h4>Abrir el .pcap en Wireshark</h4>
+            <ol>
+              <li>Pulsa <strong>Descargar .pcap</strong>.</li>
+              <li>En Wireshark: <em>File → Open</em> y elige <code>captura-simulador.pcap</code>.</li>
+              <li>Si incluiste el FCS en la captura, activa <em>Edit → Preferences → Protocols → Ethernet → Validate the Ethernet checksum if possible</em> para que Wireshark lo verifique. Las rutas del menú pueden variar según la versión.</li>
+            </ol>
+          </details>
+        </div>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
