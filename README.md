@@ -1,4 +1,4 @@
-# Encapsula: simulador de encapsulación OSI y TCP/IP
+# Encapsulador: simulador de encapsulación OSI y TCP/IP
 
 Aplicación web didáctica para la materia **Interconexión de Redes de Computadores**. Escribes un mensaje (HTTP o DNS) y ves cómo:
 
