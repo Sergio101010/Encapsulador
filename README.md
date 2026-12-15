@@ -374,6 +374,6 @@ Y sobre el **Modo Wireshark**:
 | MTU | Campo MTU: define cuánto cabe en la trama; un mensaje demasiado grande se rechaza con el máximo permitido |
 | DHCP, VLAN, enrutamiento estático y dinámico, cableado estructurado, WiFi, diseño jerárquico | No se simulan; el proyecto se concentra en la encapsulación (ver limitaciones) |
 
-## Licencia y uso
+## Licencia
 
-Proyecto académico. Úsalo y modifícalo libremente para estudiar.
+[MIT](LICENSE). Proyecto académico: úsalo y modifícalo libremente para estudiar.

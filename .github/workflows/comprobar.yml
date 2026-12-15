@@ -1,0 +1,47 @@
+name: Comprobar
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  comprobar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Instalar dependencias
+        run: pip install -r requirements.txt
+
+      - name: Probar la API
+        run: |
+          python - <<'EOF'
+          from app import app
+
+          c = app.test_client()
+          assert c.get("/").status_code == 200
+
+          envio = c.post("/api/encapsular", json={"mensaje": "Hola, ¿cómo estás?"}).get_json()
+          tramas = envio["tramas_hex"]
+
+          recibido = c.post("/api/desencapsular", json={"tramas_hex": tramas}).get_json()
+          assert recibido["entregado"] and recibido["mensaje_recuperado"] == "Hola, ¿cómo estás?"
+
+          danado = c.post("/api/desencapsular", json={"tramas_hex": tramas, "corrupcion": {"activar": True, "bit": 200}}).get_json()
+          assert not danado["entregado"] and danado["error"]["codigo"] == "FCS_INVALIDO"
+
+          captura = c.post("/api/captura", json={"tramas_hex": tramas}).get_json()
+          assert captura["paquetes"][0]["longitud"] == 201
+
+          pcap = c.post("/api/captura/pcap", json={"tramas_hex": tramas, "incluir_fcs": True})
+          assert pcap.status_code == 200 and len(pcap.data) == 245
+
+          dns = c.post("/api/encapsular", json={"protocolo": "DNS", "mensaje": "www.example.com"}).get_json()
+          assert dns["emisor"]["enlace"][0]["bytes_total"] == 79
+          print("Todo en orden")
+          EOF
